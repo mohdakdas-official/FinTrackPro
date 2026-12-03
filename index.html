@@ -1335,7 +1335,11 @@
         color: var(--color-text-primary);
         font-family: var(--font-primary);
         text-align: center;
-        position: absolute;
+        position: fixed;
+        transform: translate(-50%, -50%);
+        padding: 22px;
+        top: 50%;
+        left: 50%;
         display: none;
       }
 
@@ -1383,7 +1387,7 @@
       .cancel-reset-btn {
         background: transparent;
         color: var(--color-text-primary);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--color-card-bg-gr2);
       }
 
       .cancel-reset-btn:hover {
@@ -1830,13 +1834,8 @@
         }
 
         .action-confirm-dialog {
-          position: fixed;
-          top: 50%;
-          left: 50%;
           width: calc(100% - 32px);
           max-width: 400px;
-          transform: translate(-50%, -50%);
-          padding: 22px;
         }
         .login-container {
           padding: 25px 20px;
@@ -2040,7 +2039,8 @@
                 </div>
               </div>
               <h1 class="stat-amount">
-                <span class="stats-currency">$</span> 28520.80
+                <span class="stats-currency">$</span>
+                <span class="current-balance-statcard-amount">0</span>
               </h1>
               <div class="bottom-action">
                 <span>See details</span>
@@ -2055,7 +2055,8 @@
                 </div>
               </div>
               <h1 class="stat-amount">
-                <span class="stats-currency">$</span> 58421
+                <span class="stats-currency">$</span>
+                <span class="total-income-statcard-amount">0</span>
               </h1>
               <div class="bottom-action">
                 <span>Explore More</span>
@@ -2070,7 +2071,8 @@
                 </div>
               </div>
               <h1 class="stat-amount">
-                <span class="stats-currency">$</span> 29900.20
+                <span class="stats-currency">$</span>
+                <span class="total-expense-statcard-amount">0</span>
               </h1>
               <div class="bottom-action">
                 <span>View Breakdown</span>
@@ -2085,7 +2087,8 @@
                 </div>
               </div>
               <h1 class="stat-amount">
-                <span class="stats-currency">#</span> 8
+                <span>#</span>
+                <span class="total-transactions-statcard-count">0</span>
               </h1>
               <div class="bottom-action">
                 <span>View All</span>
@@ -2222,8 +2225,10 @@
       <div class="form-close">
         <i class="ri-menu-fold-4-fill form-add-transac-close-btn"></i>
       </div>
-      <h2>Add Transaction</h2>
-      <span>Add a new transaction to keep your finances up to date.</span>
+      <h2 class="form-add-transac-heading">Add Transaction</h2>
+      <span class="form-add-transac-description">
+        Add a new transaction to keep your finances up to date.
+      </span>
 
       <form class="form-add-transaction">
         <label for="type">Type</label>
@@ -2290,16 +2295,13 @@
         <i class="ri-alert-line"></i>
       </div>
 
-      <h3>Reset All Data?</h3>
+      <h3></h3>
 
-      <p>
-        Are you sure you want to reset all your data? This action will
-        permanently delete all your transactions and cannot be undone.
-      </p>
+      <p></p>
 
       <div class="confirm-dialog-actions">
         <button type="button" class="cancel-reset-btn">Cancel</button>
-        <button type="button" class="confirm-reset-btn">Reset Data</button>
+        <button type="button" class="confirm-reset-btn"></button>
       </div>
     </div>
 
@@ -2321,6 +2323,8 @@
       const themeToggle = document.getElementById("themeToggle");
       const addTransacForm = document.querySelector(".form-add-transaction");
       const transactionError = document.querySelector(".transaction-error");
+      const transactionTableContainer =
+        document.querySelector(".recent-activities");
       const transactionTableBody = document.querySelector(
         ".recent-activities-table-body",
       );
@@ -2348,6 +2352,48 @@
       const loginPasswordError = document.querySelector("#loginPasswordError");
       const logoutBtn = document.querySelector(".logout-btn");
       const usernameDisplay = document.querySelector(".username");
+      const currentBalanceStatCardAmount = document.querySelector(
+        ".current-balance-statcard-amount",
+      );
+      const totalIncomeStatCardAmount = document.querySelector(
+        ".total-income-statcard-amount",
+      );
+      const totalExpenseStatCardAmount = document.querySelector(
+        ".total-expense-statcard-amount",
+      );
+      const totalTransactionsStatCardAmount = document.querySelector(
+        ".total-transactions-statcard-count",
+      );
+
+      const statCardBottomActions = document.querySelectorAll(".bottom-action");
+
+      const resetDataBtn = document.querySelector(".reset-data-btn");
+      const actionConfirmDialog = document.querySelector(
+        ".action-confirm-dialog",
+      );
+      const confirmDialogHeading = document.querySelector(
+        ".action-confirm-dialog h3",
+      );
+      const confirmDialogDescription = document.querySelector(
+        ".action-confirm-dialog p",
+      );
+      const confirmResetBtn = document.querySelector(".confirm-reset-btn");
+      const cancelResetBtn = document.querySelector(".cancel-reset-btn");
+
+      const addTransacHeading = document.querySelector(
+        ".form-add-transac-heading",
+      );
+      const addTransacDescription = document.querySelector(
+        ".form-add-transac-description",
+      );
+
+      const transactionSearchInput = document.querySelector(".search-input");
+      const transactionFilter = document.querySelector(
+        ".select-wrapper select",
+      );
+
+      const statsCurrencyDisplay = document.querySelectorAll(".stats-currency");
+
       const ctx = document.getElementById("cashFlowChart");
 
       const savedTheme = localStorage.getItem("theme") || "light";
@@ -2374,6 +2420,17 @@
         ? JSON.parse(localStorage.getItem("currentUser"))
         : null;
 
+      let totalIncome = 0;
+      let totalExpenses = 0;
+      let currentBalance = 0;
+      let transactionsCount = 0;
+
+      let cashFlowChart = null;
+      let selectedDialogAction = null;
+      let selectedTransactionId = null;
+      let selectedUpsertMode = null;
+      let selectedCurrency = "$";
+
       const getMe = () => {
         if (currentUser) {
           usernameDisplay.textContent = currentUser.username;
@@ -2387,7 +2444,432 @@
         }
       };
 
-      getMe();
+      const createTransactionRecord = (transaction) => {
+        const tr = document.createElement("tr");
+
+        const dateCell = document.createElement("td");
+        const timeCell = document.createElement("td");
+        const activityCell = document.createElement("td");
+        const categoryCell = document.createElement("td");
+        const amountCell = document.createElement("td");
+        const actionsCell = document.createElement("td");
+        actionsCell.classList.add("transac-actions-cell");
+        dateCell.append(document.createTextNode(transaction.date));
+        timeCell.append(document.createTextNode(transaction.time));
+        activityCell.append(document.createTextNode(transaction.activity));
+        categoryCell.append(document.createTextNode(transaction.category));
+
+        amountCell.append(
+          document.createTextNode(
+            `${selectedCurrency} ${transaction.amount.toFixed(2)}`,
+          ),
+        );
+
+        if (transaction.type === "Expense") {
+          amountCell.style.color = "var(--color-danger)";
+        } else if (transaction.type === "Income") {
+          amountCell.style.color = "var(--color-accent)";
+        }
+
+        const editBtn = document.createElement("button");
+        editBtn.classList.add("transac-action-btns", "transac-edit-btn");
+
+        const editIcon = document.createElement("i");
+        editIcon.classList.add("ri-pencil-fill");
+
+        editBtn.append(editIcon);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.classList.add("transac-action-btns", "transac-delete-btn");
+
+        const deleteIcon = document.createElement("i");
+        deleteIcon.classList.add("ri-delete-bin-5-fill");
+
+        deleteBtn.append(deleteIcon);
+
+        actionsCell.append(editBtn, deleteBtn);
+
+        tr.setAttribute("data-transaction-id", transaction.id);
+        editBtn.setAttribute("data-action", "edit");
+        deleteBtn.setAttribute("data-action", "delete");
+
+        tr.append(
+          dateCell,
+          timeCell,
+          activityCell,
+          categoryCell,
+          amountCell,
+          actionsCell,
+        );
+
+        transactionTableBody.append(tr);
+      };
+
+      const renderTransactions = () => {
+        transactionTableBody.innerHTML = "";
+
+        if (!currentUser) return;
+
+        const userTransactions = transactions.filter(
+          (transac) => transac.userId === currentUser.id,
+        );
+
+        const searchValue = transactionSearchInput.value.trim().toLowerCase();
+
+        const filterValue = transactionFilter.value;
+
+        const filteredTransactions = userTransactions.filter((transaction) => {
+          const searchableText = [
+            transaction.activity,
+            transaction.category,
+            transaction.amount,
+            transaction.date,
+            transaction.type,
+          ]
+            .join(" ")
+            .toLowerCase();
+
+          const matchesSearch = searchableText.includes(searchValue);
+
+          const matchesFilter =
+            filterValue === "" ||
+            (filterValue === "Income" && transaction.type === "Income") ||
+            (filterValue === "Expenses" && transaction.type === "Expense");
+
+          return matchesSearch && matchesFilter;
+        });
+
+        if (filteredTransactions.length === 0) {
+          const noDataRow = document.createElement("tr");
+          const noDataCell = document.createElement("td");
+
+          noDataCell.setAttribute("colspan", "6");
+          noDataCell.style.textAlign = "center";
+          noDataCell.style.padding = "20px";
+
+          noDataCell.textContent =
+            userTransactions.length === 0
+              ? "No transactions found."
+              : "No matching transactions found.";
+
+          noDataRow.append(noDataCell);
+          transactionTableBody.append(noDataRow);
+          return;
+        }
+
+        filteredTransactions.forEach((transaction) => {
+          createTransactionRecord(transaction);
+        });
+      };
+
+      const renderProfile = () => {
+        if (!currentUser) return;
+        profileForm[0].value = currentUser.username;
+        profileForm[1].value = currentUser.currency;
+      };
+
+      const updateStatCards = () => {
+        if (!currentUser) return;
+
+        totalIncome = 0;
+        totalExpenses = 0;
+        currentBalance = 0;
+        transactionsCount = 0;
+
+        const userTransactions = transactions.filter((transaction) => {
+          return transaction.userId === currentUser.id;
+        });
+
+        userTransactions.forEach((transaction) => {
+          if (transaction.type === "Income") {
+            totalIncome += Number(transaction.amount);
+          } else if (transaction.type === "Expense") {
+            totalExpenses += Number(transaction.amount);
+          }
+        });
+
+        currentBalance = totalIncome - totalExpenses;
+
+        transactionsCount = userTransactions.length;
+
+        currentBalanceStatCardAmount.textContent = currentBalance.toFixed(2);
+        totalIncomeStatCardAmount.textContent = totalIncome.toFixed(2);
+        totalExpenseStatCardAmount.textContent = totalExpenses.toFixed(2);
+        totalTransactionsStatCardAmount.textContent = transactionsCount;
+      };
+
+      const renderCurrency = () => {
+        statsCurrencyDisplay.forEach((statCurr) => {
+          if (currentUser.currency === "USD") {
+            statCurr.textContent = "$";
+            selectedCurrency = "$";
+          } else if (currentUser.currency === "EUR") {
+            statCurr.textContent = "€";
+            selectedCurrency = "€";
+          } else if (currentUser.currency === "INR") {
+            statCurr.textContent = "₹";
+            selectedCurrency = "₹";
+          } else if (currentUser.currency === "GBP") {
+            statCurr.textContent = "£";
+            selectedCurrency = "£";
+          } else if (currentUser.currency === "JPY") {
+            statCurr.textContent = "¥";
+            selectedCurrency = "¥";
+          }
+        });
+      };
+
+      const renderChart = () => {
+        if (!cashFlowChart) {
+          cashFlowChart = new Chart(ctx, {
+            type: "bar",
+
+            data: {
+              labels: ["Total Transactions"],
+
+              datasets: [
+                {
+                  label: "Income",
+                  data: totalIncome ? [totalIncome] : [0],
+                  backgroundColor: "#a7ee44",
+                  borderRadius: 6,
+                  barPercentage: 0.7,
+                },
+                {
+                  label: "Expenses",
+                  data: totalExpenses ? [totalExpenses] : [0],
+                  backgroundColor: "#ff5050",
+                  borderRadius: 6,
+                  barPercentage: 0.7,
+                },
+              ],
+            },
+
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+
+              plugins: {
+                legend: {
+                  position: "top",
+                  labels: {
+                    color: "#b3b3b3",
+                    usePointStyle: true,
+                    pointStyle: "rectRounded",
+                    padding: 20,
+                  },
+                },
+              },
+
+              scales: {
+                x: {
+                  grid: {
+                    display: false,
+                  },
+                  ticks: {
+                    display: false,
+                  },
+                  border: {
+                    display: false,
+                  },
+                },
+
+                y: {
+                  beginAtZero: true,
+                  grid: {
+                    color: "rgba(179,179,179,0.12)",
+                  },
+                  ticks: {
+                    color: "#b3b3b3",
+                    callback: (value) =>
+                      `${selectedCurrency}` + value.toLocaleString("en-US"),
+                  },
+                  border: {
+                    display: false,
+                  },
+                },
+              },
+            },
+          });
+        }
+
+        cashFlowChart.data.datasets[0].data = [totalIncome];
+        cashFlowChart.data.datasets[1].data = [totalExpenses];
+
+        cashFlowChart.update();
+      };
+
+      const refreshPage = () => {
+        getMe();
+        renderProfile();
+
+        if (!currentUser) return;
+        renderCurrency();
+        renderTransactions();
+        updateStatCards();
+        renderChart();
+      };
+
+      refreshPage();
+
+      transactionSearchInput.addEventListener("input", () => {
+        renderTransactions();
+      });
+
+      transactionFilter.addEventListener("change", () => {
+        renderTransactions();
+      });
+
+      statCardBottomActions.forEach((action) => {
+        action.addEventListener("click", () => {
+          transactionTableContainer.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        });
+      });
+
+      const upsertTransaction = (transaction) => {
+        const existingTransactionIndex = transactions.findIndex(
+          (transac) => transac.id === transaction.id,
+        );
+
+        if (existingTransactionIndex !== -1) {
+          transactions[existingTransactionIndex] = transaction;
+        } else {
+          transactions.push(transaction);
+        }
+
+        localStorage.setItem("transactions", JSON.stringify(transactions));
+      };
+
+      const renderConfirmDialog = (heading, description, buttonText) => {
+        confirmDialogHeading.textContent = heading;
+        confirmDialogDescription.textContent = description;
+        confirmResetBtn.textContent = buttonText;
+
+        actionConfirmDialog.style.display = "block";
+        main.style.filter = "blur(5px)";
+      };
+
+      cancelResetBtn.addEventListener("click", () => {
+        actionConfirmDialog.style.display = "none";
+        main.style.filter = "blur(0)";
+      });
+
+      const deleteTransactions = () => {
+        if (!currentUser) return;
+
+        if (selectedDialogAction === "resetData") {
+          const userTransactions = transactions.filter(
+            (transaction) => transaction.userId !== currentUser.id,
+          );
+
+          transactions = userTransactions;
+          localStorage.setItem("transactions", JSON.stringify(transactions));
+
+          actionConfirmDialog.style.display = "none";
+          main.style.filter = "blur(0)";
+
+          alert("All your data has been reset successfully!");
+          refreshPage();
+        } else if (
+          selectedDialogAction === "deleteTransaction" &&
+          selectedTransactionId
+        ) {
+          const userTransactions = transactions.filter((transaction) => {
+            return transaction.userId === currentUser.id;
+          });
+
+          const transactionToDelete = userTransactions.find((transaction) => {
+            return transaction.id === selectedTransactionId;
+          });
+
+          if (transactionToDelete) {
+            transactions = transactions.filter((transaction) => {
+              return transaction.id !== selectedTransactionId;
+            });
+
+            localStorage.setItem("transactions", JSON.stringify(transactions));
+
+            actionConfirmDialog.style.display = "none";
+            main.style.filter = "blur(0)";
+
+            alert("Transaction deleted successfully!");
+            refreshPage();
+          }
+        }
+        selectedDialogAction = null;
+        selectedTransactionId = null;
+      };
+
+      resetDataBtn.addEventListener("click", () => {
+        selectedDialogAction = "resetData";
+        renderConfirmDialog(
+          "Reset All Data?",
+          "Are you sure you want to reset all your data? This action will permanently delete all your transactions and cannot be undone.",
+          "Reset Data",
+        );
+      });
+      confirmResetBtn.addEventListener("click", () => {
+        deleteTransactions();
+      });
+
+      transactionTableBody.addEventListener("click", (e) => {
+        const clickedBtn = e.target.closest("button");
+
+        if (!clickedBtn) return;
+
+        const transactionRecord = clickedBtn.closest("tr");
+
+        if (!transactionRecord) return;
+        selectedTransactionId = transactionRecord.getAttribute(
+          "data-transaction-id",
+        );
+
+        const action = clickedBtn.getAttribute("data-action");
+
+        const userTransactions = transactions.filter((transaction) => {
+          return transaction.userId === currentUser.id;
+        });
+
+        const transaction = userTransactions.find(
+          (transaction) => transaction.id === selectedTransactionId,
+        );
+
+        if (!transaction) {
+          alert("Transaction not found.");
+          return;
+        }
+
+        if (action === "edit") {
+          selectedTransactionId = transaction.id;
+          selectedUpsertMode = "Edit";
+
+          addTransacHeading.textContent = "Edit Transaction";
+          addTransacDescription.textContent =
+            "Update your transaction details below.";
+
+          addTransacForm[0].value = transaction.type;
+          addTransacForm[1].value = transaction.activity;
+          addTransacForm[2].value = transaction.amount;
+          addTransacForm[3].value = transaction.date;
+          addTransacForm[4].value = transaction.time;
+          addTransacForm[5].value = transaction.category;
+
+          addTransacFormContainerCloseBtn.style.display = "flex";
+          addTransacFormContainer.style.transform = "translateX(0)";
+          main.style.filter = "blur(5px)";
+        } else if (action === "delete") {
+          selectedDialogAction = "deleteTransaction";
+          selectedTransactionId = transaction.id;
+          renderConfirmDialog(
+            "Delete Transaction?",
+            "Are you sure you want to delete this transaction? This action cannot be undone.",
+            "Delete Transaction",
+          );
+        }
+      });
 
       showSignupBtn.addEventListener("click", () => {
         loginPage.style.display = "none";
@@ -2447,6 +2929,7 @@
           id: crypto.randomUUID(),
           username,
           password,
+          currency: "USD",
         };
 
         users.push(newUser);
@@ -2485,10 +2968,25 @@
 
         localStorage.setItem("currentUser", JSON.stringify(currentUser));
 
+        usernameDisplay.textContent = currentUser.username;
+
         alert("Login successful!");
 
         loginForm.reset();
         loginPage.style.display = "none";
+        signupPage.style.display = "none";
+
+        refreshPage();
+      });
+
+      logoutBtn.addEventListener("click", () => {
+        currentUser = null;
+        localStorage.removeItem("currentUser");
+        loginForm.reset();
+        loginUsernameError.textContent = "";
+        loginPasswordError.textContent = "";
+
+        loginPage.style.display = "flex";
         signupPage.style.display = "none";
       });
 
@@ -2520,6 +3018,7 @@
         if (currentPage === "dashboard") {
           dashboardPage.style.display = "block";
           settingPage.style.display = "none";
+          refreshPage();
         } else if (currentPage === "setting") {
           dashboardPage.style.display = "none";
           settingPage.style.display = "block";
@@ -2528,78 +3027,15 @@
 
       showPage();
 
-      const createTransactionRecord = (transaction) => {
-        const tr = document.createElement("tr");
-
-        const dateCell = document.createElement("td");
-        const timeCell = document.createElement("td");
-        const activityCell = document.createElement("td");
-        const categoryCell = document.createElement("td");
-        const amountCell = document.createElement("td");
-        const actionsCell = document.createElement("td");
-        actionsCell.classList.add("transac-actions-cell");
-        dateCell.append(document.createTextNode(transaction.date));
-        timeCell.append(document.createTextNode(transaction.time));
-        activityCell.append(document.createTextNode(transaction.activity));
-        categoryCell.append(document.createTextNode(transaction.category));
-
-        amountCell.append(
-          document.createTextNode(`$ ${transaction.amount.toFixed(2)}`),
-        );
-
-        if (transaction.type === "Expense") {
-          amountCell.style.color = "var(--color-danger)";
-        } else if (transaction.type === "Income") {
-          amountCell.style.color = "var(--color-accent)";
-        }
-
-        const editBtn = document.createElement("button");
-        editBtn.classList.add("transac-action-btns", "transac-edit-btn");
-
-        const editIcon = document.createElement("i");
-        editIcon.classList.add("ri-pencil-fill");
-
-        editBtn.append(editIcon);
-
-        const deleteBtn = document.createElement("button");
-        deleteBtn.classList.add("transac-action-btns", "transac-delete-btn");
-
-        const deleteIcon = document.createElement("i");
-        deleteIcon.classList.add("ri-delete-bin-5-fill");
-
-        deleteBtn.append(deleteIcon);
-
-        actionsCell.append(editBtn, deleteBtn);
-
-        tr.append(
-          dateCell,
-          timeCell,
-          activityCell,
-          categoryCell,
-          amountCell,
-          actionsCell,
-        );
-
-        transactionTableBody.append(tr);
-      };
-
-      const renderTransactions = () => {
-        transactionTableBody.innerHTML = "";
-
-        if (!currentUser) return;
-
-        const userTransactions = transactions.filter(
-          (transac) => transac.userId === currentUser.id,
-        );
-
-        userTransactions.forEach((transaction) => {
-          createTransactionRecord(transaction);
-        });
-      };
-
-      renderTransactions();
-
       addTransacBtn.addEventListener("click", () => {
+        selectedTransactionId = null;
+        selectedUpsertMode = "Add";
+        addTransacForm.reset();
+        transactionError.textContent = "";
+        transactionError.style.display = "none";
+        addTransacHeading.textContent = "Add Transaction";
+        addTransacDescription.textContent =
+          "Add a new transaction to keep your finances up to date.";
         addTransacFormContainerCloseBtn.style.display = "flex";
         addTransacFormContainer.style.transform = "translateX(0)";
         main.style.filter = "blur(5px)";
@@ -2611,11 +3047,13 @@
         addTransacFormContainerCloseBtn.style.display = "none";
         addTransacFormContainer.style.transform = "translateX(100%)";
         main.style.filter = "blur(0)";
-      });
+        selectedTransactionId = null;
+        selectedUpsertMode = null;
 
-      const saveTransactions = () => {
-        localStorage.setItem("transactions", JSON.stringify(transactions));
-      };
+        addTransacHeading.textContent = "Add Transaction";
+        addTransacDescription.textContent =
+          "Add a new transaction to keep your finances up to date.";
+      });
 
       const addTransaction = () => {
         const [type, activity, amount, date, time, category] = [
@@ -2646,8 +3084,8 @@
         transactionError.textContent = "";
         transactionError.style.display = "none";
 
-        const newTransaction = {
-          id: crypto.randomUUID(),
+        const updatedTransaction = {
+          id: selectedTransactionId || crypto.randomUUID(),
           userId: currentUser.id,
           type,
           activity,
@@ -2657,14 +3095,21 @@
           category,
         };
 
-        transactions.push(newTransaction);
-        saveTransactions();
-        renderTransactions();
+        upsertTransaction(updatedTransaction);
+
+        selectedTransactionId = null;
+        selectedUpsertMode = null;
+
+        refreshPage();
 
         addTransacFormContainerCloseBtn.style.display = "none";
         addTransacFormContainer.style.transform = "translateX(100%)";
         main.style.filter = "blur(0)";
         addTransacForm.reset();
+
+        addTransacHeading.textContent = "Add Transaction";
+        addTransacDescription.textContent =
+          "Add a new transaction to keep your finances up to date.";
       };
 
       addTransacForm.addEventListener("submit", (e) => {
@@ -2672,78 +3117,45 @@
         addTransaction();
       });
 
-      new Chart(ctx, {
-        type: "bar",
-
-        data: {
-          labels: ["Total Transactions"],
-
-          datasets: [
-            {
-              label: "Income",
-              data: [58421],
-              backgroundColor: "#a7ee44",
-              borderRadius: 6,
-              barPercentage: 0.7,
-            },
-            {
-              label: "Expenses",
-              data: [29900.2],
-              backgroundColor: "#ff5050",
-              borderRadius: 6,
-              barPercentage: 0.7,
-            },
-          ],
-        },
-
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-
-          plugins: {
-            legend: {
-              position: "top",
-              labels: {
-                color: "#b3b3b3",
-                usePointStyle: true,
-                pointStyle: "rectRounded",
-                padding: 20,
-              },
-            },
-          },
-
-          scales: {
-            x: {
-              grid: {
-                display: false,
-              },
-              ticks: {
-                display: false,
-              },
-              border: {
-                display: false,
-              },
-            },
-
-            y: {
-              beginAtZero: true,
-              grid: {
-                color: "rgba(179,179,179,0.12)",
-              },
-              ticks: {
-                color: "#b3b3b3",
-                callback: (value) => "$" + value.toLocaleString("en-US"),
-              },
-              border: {
-                display: false,
-              },
-            },
-          },
-        },
-      });
-
       profileForm.addEventListener("submit", (e) => {
         e.preventDefault();
+
+        const updatedUsername = e.target[0].value.trim();
+        const updatedCurrency = e.target[1].value;
+
+        if (!updatedUsername) {
+          alert("Username cannot be empty.");
+          return;
+        }
+
+        const existingUser = users.find((user) => {
+          return (
+            user.username.toLowerCase() === updatedUsername.toLowerCase() &&
+            user.id !== currentUser.id
+          );
+        });
+
+        if (existingUser) {
+          alert("Username already exists.");
+          return;
+        }
+
+        currentUser.username = updatedUsername;
+        currentUser.currency = updatedCurrency;
+
+        users = users.map((user) => {
+          return user.id === currentUser.id ? currentUser : user;
+        });
+
+        localStorage.setItem("users", JSON.stringify(users));
+        localStorage.setItem("currentUser", JSON.stringify(currentUser));
+
+        usernameDisplay.textContent = currentUser.username;
+
+        document.querySelector(".greeting-message-user-highlight").textContent =
+          currentUser.username;
+
+        alert("Profile updated successfully!");
       });
     </script>
   </body>
